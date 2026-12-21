@@ -1,0 +1,48 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jobtrack_app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:?APP_PORT belum diatur di .env}:${APP_PORT:?APP_PORT belum diatur di .env}"
+    environment:
+      - APP_PORT=${APP_PORT:?APP_PORT belum diatur di .env}
+      - DB_HOST=${DB_HOST:?DB_HOST belum diatur di .env}
+      - DB_PORT=${DB_PORT:?DB_PORT belum diatur di .env}
+      - DB_USER=${POSTGRES_USER:?POSTGRES_USER belum diatur di .env}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum diatur di .env}
+      - DB_NAME=${POSTGRES_DB:?POSTGRES_DB belum diatur di .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - jobtrack_net
+
+  db:
+    image: postgres:16-alpine
+    container_name: jobtrack_db
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:?POSTGRES_PORT belum diatur di .env}:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:?POSTGRES_USER belum diatur di .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD belum diatur di .env}
+      - POSTGRES_DB=${POSTGRES_DB:?POSTGRES_DB belum diatur di .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jobtrack_net
+
+volumes:
+  postgres_data:
+
+networks:
+  jobtrack_net:
+    driver: bridge
