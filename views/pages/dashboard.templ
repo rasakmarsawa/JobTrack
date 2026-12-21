@@ -1,0 +1,109 @@
+package pages
+
+import "jobtrack/internal/model"
+
+templ Dashboard(kpi model.KPI) {
+	<!DOCTYPE html>
+	<html lang="id">
+		<head>
+			<meta charset="utf-8" />
+			<meta name="viewport" content="width=device-width, initial-scale=1" />
+			<title>Dashboard | JobTrack</title>
+			<link
+				rel="stylesheet"
+				href="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css"
+			/>
+			<link
+				rel="stylesheet"
+				href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css"
+			/>
+			<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+			<style>
+				body { background: #f4f6f9; }
+				.navbar { background: #2c3e50; }
+			</style>
+		</head>
+		<body class="hold-transition sidebar-mini layout-fixed">
+			<nav class="main-header navbar navbar-expand navbar-dark">
+				<div class="navbar-brand">JobTrack</div>
+				<a href="/logout" class="btn btn-light ms-auto">Keluar</a>
+			</nav>
+			<div class="wrapper">
+				<div class="content-wrapper">
+					<div class="content-header">
+						<div class="container-fluid">
+							<h1 class="m-0">Dashboard</h1>
+						</div>
+					</div>
+					<section class="content">
+						<div class="container-fluid">
+							<div class="row">
+								<div class="col-lg-3 col-6">
+									<div class="small-box bg-info">
+										<div class="inner">
+											<h3>{ kpi.Total }</h3>
+											<p>Total Lamaran</p>
+										</div>
+										<div class="icon"><i class="bi bi-folder2-open"></i></div>
+									</div>
+								</div>
+								<div class="col-lg-3 col-6">
+									<div class="small-box bg-warning">
+										<div class="inner">
+											<h3>{ kpi.ProsesInterview }</h3>
+											<p>Proses Interview</p>
+										</div>
+										<div class="icon"><i class="bi bi-person-check"></i></div>
+									</div>
+								</div>
+								<div class="col-lg-3 col-6">
+									<div class="small-box bg-success">
+										<div class="inner">
+											<h3>{ kpi.Offer }</h3>
+											<p>Offer Diterima</p>
+										</div>
+										<div class="icon"><i class="bi bi-envelope-check"></i></div>
+									</div>
+								</div>
+								<div class="col-lg-3 col-6">
+									<div class="small-box bg-danger">
+										<div class="inner">
+											<h3>{ kpi.Ditolak }</h3>
+											<p>Ditolak</p>
+										</div>
+										<div class="icon"><i class="bi bi-x-circle"></i></div>
+									</div>
+								</div>
+							</div>
+							<div class="row mt-4">
+								<div class="col-md-8">
+									<div class="card">
+										<div class="card-header"><h5>Jadwal Terdekat (7 Hari)</h5></div>
+										<div class="card-body">
+											<ul class="list-group list-group-flush">
+												<li class="list-group-item">
+													<strong>Jadwal wawancara mendatang</strong>
+													<small class="text-muted">Lihat semua jadwal di menu Lamaran</small>
+												</li>
+											</ul>
+										</div>
+									</div>
+								</div>
+								<div class="col-md-4">
+									<div class="card">
+										<div class="card-header"><h5>Distribusi Status</h5></div>
+										<div class="card-body">
+											<canvas id="statusChart" height="100"></canvas>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<script src="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/js/adminlte.min.js"></script>
+			<script src="/js/charts.js"></script>
+		</body>
+	</html>
+}

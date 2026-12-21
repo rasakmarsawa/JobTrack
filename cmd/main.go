@@ -59,12 +59,13 @@ func main() {
 	csrfStore := middleware.NewCSRFStore()
 	sessionStore := middleware.NewSessionStore()
 	userRepo := repository.NewUserRepository(pool)
+	dashboardRepo := repository.NewDashboardRepository(pool)
 	authHandler := handler.NewAuthHandler(userRepo, csrfStore, sessionStore)
+	dashboardHandler := handler.NewDashboardHandler(dashboardRepo, sessionStore)
 	authHandler.RegisterRoutes(app)
+	dashboardHandler.RegisterRoutes(app)
 
-	app.Get("/dashboard", authRequired(sessionStore), func(c fiber.Ctx) error {
-		return c.SendString("Dashboard - selamat datang")
-	})
+	app.Get("/dashboard", authRequired(sessionStore), dashboardHandler.Dashboard)
 
 	go func() {
 		addr := ":" + os.Getenv("APP_PORT")
