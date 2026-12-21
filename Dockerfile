@@ -14,6 +14,7 @@ FROM alpine:3.20
 WORKDIR /app
 
 COPY --from=builder /app/app .
+COPY --from=builder /app/migrations ./migrations
 
 EXPOSE ${APP_PORT:-3000}
 
