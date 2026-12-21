@@ -34,3 +34,8 @@ func New(ctx context.Context, connStr string) (*Pool, error) {
 	log.Println("koneksi database berhasil")
 	return &Pool{pool}, nil
 }
+
+// Close menutup seluruh koneksi pool secara aman (graceful shutdown).
+func (p *Pool) Close() {
+	p.Pool.Close()
+}
