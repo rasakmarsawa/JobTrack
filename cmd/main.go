@@ -59,11 +59,14 @@ func main() {
 	csrfStore := middleware.NewCSRFStore()
 	sessionStore := middleware.NewSessionStore()
 	userRepo := repository.NewUserRepository(pool)
+	applicationRepo := repository.NewApplicationRepository(pool)
 	dashboardRepo := repository.NewDashboardRepository(pool)
 	authHandler := handler.NewAuthHandler(userRepo, csrfStore, sessionStore)
 	dashboardHandler := handler.NewDashboardHandler(dashboardRepo, sessionStore)
+	appHandler := handler.NewApplicationHandler(applicationRepo, sessionStore, csrfStore)
 	authHandler.RegisterRoutes(app)
 	dashboardHandler.RegisterRoutes(app)
+	appHandler.RegisterRoutes(app)
 
 	app.Get("/dashboard", authRequired(sessionStore), dashboardHandler.Dashboard)
 
