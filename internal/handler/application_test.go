@@ -21,9 +21,24 @@ import (
 
 type mockAppRepo struct {
 	apps map[uuid.UUID]*model.Application
+	logs map[uuid.UUID][]model.ApplicationLog
 }
 
-func newMockAppRepo() *mockAppRepo { return &mockAppRepo{apps: map[uuid.UUID]*model.Application{}} }
+func newMockAppRepo() *mockAppRepo {
+	return &mockAppRepo{apps: map[uuid.UUID]*model.Application{}, logs: map[uuid.UUID][]model.ApplicationLog{}}
+}
+
+func (m *mockAppRepo) CreateLog(ctx context.Context, applicationID uuid.UUID, eventType, description string, scheduledAt *time.Time) error {
+	m.logs[applicationID] = append(m.logs[applicationID], model.ApplicationLog{
+		ID: uuid.New(), ApplicationID: applicationID, EventType: eventType,
+		Description: description, ScheduledAt: scheduledAt, CreatedAt: time.Now(),
+	})
+	return nil
+}
+
+func (m *mockAppRepo) ListLogs(ctx context.Context, applicationID uuid.UUID) ([]model.ApplicationLog, error) {
+	return m.logs[applicationID], nil
+}
 
 func (m *mockAppRepo) Create(ctx context.Context, input model.ApplicationInput, userID uuid.UUID) (*model.Application, error) {
 	if err := input.Validate(); err != nil {
@@ -90,8 +105,13 @@ func (m *mockAppRepo) UpdateStatus(ctx context.Context, userID, id uuid.UUID, st
 	if !ok || a.UserID != userID {
 		return nil, model.ErrNotFound
 	}
+	oldStatus := a.Status
 	a.Status = status
 	a.UpdatedAt = time.Now()
+	m.logs[id] = append(m.logs[id], model.ApplicationLog{
+		ID: uuid.New(), ApplicationID: id, EventType: model.EventStatusChange,
+		Description: fmt.Sprintf("Status berubah dari %s ke %s", oldStatus, status), CreatedAt: time.Now(),
+	})
 	return a, nil
 }
 
@@ -155,7 +175,7 @@ func newAppTestApp(repo *mockAppRepo, userID uuid.UUID) (*fiber.App, string) {
 	app := fiber.New()
 	ss := middleware.NewSessionStore()
 	sessionID := ss.Create(userID.String(), time.Hour)
-	h := NewApplicationHandler(repo, ss, middleware.NewCSRFStore())
+	h := NewApplicationHandler(repo, repo, ss, middleware.NewCSRFStore())
 	h.RegisterRoutes(app)
 	return app, sessionID
 }
@@ -397,5 +417,63 @@ func TestIsolationDeleteOtherUser(t *testing.T) {
 	}
 	if _, err := repo.GetByID(context.Background(), uidA, a.ID); err != nil {
 		t.Errorf("app user A tidak boleh terhapus: %v", err)
+	}
+}
+
+func TestUpdateStatusCreatesLog(t *testing.T) {
+	repo := newMockAppRepo()
+	uid := uuid.New()
+	a := seedApp(repo, uid, "Applied")
+	app, sid := newAppTestApp(repo, uid)
+	req := httptest.NewRequest("PATCH", "/applications/"+a.ID.String()+"/status", strings.NewReader(`{"status":"Offer"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: middleware.SessionCookieName(), Value: sid})
+	if _, err := app.Test(req); err != nil {
+		t.Fatal(err)
+	}
+	detailResp, err := app.Test(reqWithCookie("GET", "/applications/"+a.ID.String(), sid, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAppBody(t, detailResp)
+	if !strings.Contains(body, "Status berubah dari Applied ke Offer") {
+		t.Errorf("timeline tidak memuat log status")
+	}
+}
+
+func TestAddLog(t *testing.T) {
+	repo := newMockAppRepo()
+	uid := uuid.New()
+	a := seedApp(repo, uid, "Applied")
+	app, sid := newAppTestApp(repo, uid)
+	body := `{"event_type":"NOTE","description":"Tech stack: Go, Fiber"}`
+	resp, err := app.Test(reqWithCookie("POST", "/applications/"+a.ID.String()+"/logs", sid, strings.NewReader(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 200 {
+		t.Fatalf("add log = %d, want 200", resp.StatusCode)
+	}
+	if trig := resp.Header.Get("HX-Trigger"); trig != "refreshTable, closeModal" {
+		t.Errorf("HX-Trigger = %q", trig)
+	}
+	logs, _ := repo.ListLogs(context.Background(), a.ID)
+	if len(logs) != 1 || logs[0].EventType != model.EventNote || logs[0].Description != "Tech stack: Go, Fiber" {
+		t.Errorf("logs = %+v", logs)
+	}
+}
+
+func TestAddLogInvalidEventType(t *testing.T) {
+	repo := newMockAppRepo()
+	uid := uuid.New()
+	a := seedApp(repo, uid, "Applied")
+	app, sid := newAppTestApp(repo, uid)
+	body := `{"event_type":"BOGUS","description":"x"}`
+	resp, err := app.Test(reqWithCookie("POST", "/applications/"+a.ID.String()+"/logs", sid, strings.NewReader(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 400 {
+		t.Fatalf("invalid event = %d, want 400", resp.StatusCode)
 	}
 }

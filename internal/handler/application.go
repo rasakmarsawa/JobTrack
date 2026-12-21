@@ -2,6 +2,8 @@ package handler
 
 import (
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -14,12 +16,13 @@ import (
 
 type ApplicationHandler struct {
 	repo         repository.ApplicationRepository
+	logs         repository.LogsRepository
 	sessionStore *middleware.SessionStore
 	csrfStore    *middleware.CSRFStore
 }
 
-func NewApplicationHandler(repo repository.ApplicationRepository, sessionStore *middleware.SessionStore, csrfStore *middleware.CSRFStore) *ApplicationHandler {
-	return &ApplicationHandler{repo: repo, sessionStore: sessionStore, csrfStore: csrfStore}
+func NewApplicationHandler(repo repository.ApplicationRepository, logs repository.LogsRepository, sessionStore *middleware.SessionStore, csrfStore *middleware.CSRFStore) *ApplicationHandler {
+	return &ApplicationHandler{repo: repo, logs: logs, sessionStore: sessionStore, csrfStore: csrfStore}
 }
 
 func (h *ApplicationHandler) csrfToken(c fiber.Ctx) string {
@@ -36,6 +39,7 @@ func (h *ApplicationHandler) RegisterRoutes(app *fiber.App) {
 	app.Put("/applications/:id", h.update)
 	app.Patch("/applications/:id/status", h.updateStatus)
 	app.Delete("/applications/:id", h.delete)
+	app.Post("/applications/:id/logs", h.addLog)
 }
 
 func (h *ApplicationHandler) userID(c fiber.Ctx) (uuid.UUID, bool) {
@@ -235,8 +239,58 @@ func (h *ApplicationHandler) detail(c fiber.Ctx) error {
 		}
 		return c.Status(500).SendString("gagal memuat")
 	}
+	logs, err := h.logs.ListLogs(c.Context(), id)
+	if err != nil {
+		return c.Status(500).SendString("gagal memuat log")
+	}
 	c.Set("Content-Type", "text/html; charset=utf-8")
-	return partials.ApplicationDetail(*app).Render(c.Context(), c.Response().BodyWriter())
+	return c.SendString(partials.RenderDetail(*app, logs))
+}
+
+func (h *ApplicationHandler) addLog(c fiber.Ctx) error {
+	userID, ok := h.requireUser(c)
+	if !ok {
+		return nil
+	}
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(400).SendString("id tidak valid")
+	}
+	if _, err := h.repo.GetByID(c.Context(), userID, id); err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			return c.Status(404).SendString("tidak ditemukan")
+		}
+		return c.Status(500).SendString("gagal memuat")
+	}
+
+	var body struct {
+		EventType   string  `json:"event_type"`
+		Description string  `json:"description"`
+		ScheduledAt *string `json:"scheduled_at"`
+	}
+	if err := c.Bind().JSON(&body); err != nil {
+		return c.Status(400).SendString("input tidak valid")
+	}
+	if !model.ValidEventType(body.EventType) {
+		return c.Status(400).SendString("event_type tidak valid")
+	}
+	if strings.TrimSpace(body.Description) == "" {
+		return c.Status(400).SendString("description wajib diisi")
+	}
+
+	var scheduled *time.Time
+	if body.ScheduledAt != nil && strings.TrimSpace(*body.ScheduledAt) != "" {
+		t, err := time.Parse(time.RFC3339, *body.ScheduledAt)
+		if err != nil {
+			return c.Status(400).SendString("scheduled_at tidak valid")
+		}
+		scheduled = &t
+	}
+	if err := h.logs.CreateLog(c.Context(), id, body.EventType, body.Description, scheduled); err != nil {
+		return c.Status(500).SendString("gagal menambah log")
+	}
+	c.Set("HX-Trigger", "refreshTable, closeModal")
+	return c.SendString("")
 }
 
 func toInput(a *model.Application) model.ApplicationInput {

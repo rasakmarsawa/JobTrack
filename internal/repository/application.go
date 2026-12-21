@@ -142,8 +142,38 @@ func (r *applicationRepo) UpdateStatus(ctx context.Context, userID, id uuid.UUID
 	if _, ok := model.ValidStatuses[status]; !ok {
 		return nil, model.ErrInvalidStatus
 	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var oldStatus string
+	if err := tx.QueryRow(ctx, `SELECT status FROM job_applications WHERE id=$1 AND user_id=$2`, id, userID).Scan(&oldStatus); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, model.ErrNotFound
+		}
+		return nil, err
+	}
+	if oldStatus == status {
+		var a model.Application
+		if err := tx.QueryRow(ctx, `
+			SELECT id, user_id, company_name, job_title, job_url, platform, work_mode,
+			       location, salary_min, salary_max, status, applied_date, resume_url, notes,
+			       created_at, updated_at
+			FROM job_applications WHERE id=$1 AND user_id=$2
+		`, id, userID).Scan(
+			&a.ID, &a.UserID, &a.CompanyName, &a.JobTitle, &a.JobURL, &a.Platform,
+			&a.WorkMode, &a.Location, &a.SalaryMin, &a.SalaryMax, &a.Status,
+			&a.AppliedDate, &a.ResumeURL, &a.Notes, &a.CreatedAt, &a.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		return &a, nil
+	}
+
 	var a model.Application
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		UPDATE job_applications SET status=$3, updated_at=NOW()
 		WHERE id=$1 AND user_id=$2
 		RETURNING id, user_id, company_name, job_title, job_url, platform, work_mode,
@@ -158,6 +188,17 @@ func (r *applicationRepo) UpdateStatus(ctx context.Context, userID, id uuid.UUID
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, model.ErrNotFound
 		}
+		return nil, err
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO application_logs (application_id, event_type, description)
+		VALUES ($1, $2, $3)
+	`, id, model.EventStatusChange, fmt.Sprintf("Status berubah dari %s ke %s", oldStatus, status)); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return &a, nil
